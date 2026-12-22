@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>捏捏研究所 · 一只住在纸上的软体生物</title>
+<meta name="description" content="捏捏研究所是一个可以戳、可以拖、可以丢的网页解压小玩具：一只住在纸上的软体生物，有真实的软体物理，会看着你、会弹、会生气、无聊了还会睡着。打开就能玩，无需注册。">
+<meta name="keywords" content="捏捏研究所,捏捏,解压小游戏,网页小游戏,互动网页,软体生物,果冻,减压玩具,在线小玩具,摸鱼">
+<meta name="author" content="捏捏研究所">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="捏捏研究所 · 一只住在纸上的软体生物">
+<meta property="og:description" content="戳它会弹，拖起来能丢出去，双击撒星星，不理它十四秒就睡着了。">
+<meta property="og:locale" content="zh_CN">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@500;700&family=Noto+Sans+SC:wght@300;400;500&display=swap">
+<style>
+  :root{
+    --paper:#F4EEE4;
+    --ink:#3A332B;
+    --muted:#8C8175;
+    --line:rgba(58,51,43,.16);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    overflow:hidden;
+    background:radial-gradient(120% 90% at 50% 0%, #F8F3EA 0%, var(--paper) 42%, #E6DBC9 100%);
+    color:var(--ink);
+    font-family:"Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:none;
+  }
+  #stage{display:block;position:fixed;inset:0;cursor:grab}
+  #stage.grabbing{cursor:grabbing}
+  .grain{
+    position:fixed;inset:0;pointer-events:none;z-index:3;opacity:.3;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(120,105,85,.045) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(120,105,85,.035) 0 1px, transparent 1px 5px);
+    mix-blend-mode:multiply;
+  }
+  .hud{position:fixed;z-index:4;pointer-events:none}
+  .hud *{pointer-events:auto}
+  .top-left{top:max(22px,env(safe-area-inset-top));left:26px}
+  h1{
+    margin:0;
+    font-family:"Noto Serif SC",Georgia,"Songti SC",serif;
+    font-weight:700;
+    font-size:22px;
+    letter-spacing:.16em;
+    line-height:1.3;
+  }
+  .sub{
+    margin:9px 0 0;
+    font-size:11.5px;
+    letter-spacing:.08em;
+    color:var(--muted);
+    line-height:1.7;
+  }
+  .top-right{
+    top:max(22px,env(safe-area-inset-top));
+    right:26px;
+    display:flex;
+    align-items:center;
+    gap:14px;
+  }
+  .swatches{display:flex;gap:9px;align-items:center}
+  .sw{
+    width:20px;height:20px;border-radius:50%;
+    border:1px solid rgba(58,51,43,.15);
+    cursor:pointer;
+    transition:transform .25s ease, box-shadow .25s ease;
+    padding:0;
+  }
+  .sw:hover{transform:translateY(-2px) scale(1.06)}
+  .sw[aria-pressed="true"]{box-shadow:0 0 0 2px #F4EEE4, 0 0 0 3.5px rgba(58,51,43,.5)}
+  .pill{
+    font:inherit;font-size:11.5px;letter-spacing:.06em;color:var(--ink);
+    background:rgba(255,255,255,.55);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:7px 13px;
+    cursor:pointer;
+    backdrop-filter:blur(6px);
+    transition:background .2s ease;
+  }
+  .pill:hover{background:rgba(255,255,255,.85)}
+  .bottom{
+    bottom:max(22px,env(safe-area-inset-bottom));
+    left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:14px;
+    white-space:nowrap;
+  }
+  .hint{
+    font-size:11.5px;letter-spacing:.09em;color:var(--muted);
+  }
+  .hint b{font-weight:500;color:#5E5449}
+  .meter{
+    font-size:11.5px;letter-spacing:.06em;color:var(--muted);
+    border-left:1px solid var(--line);
+    padding-left:14px;
+  }
+  .meter b{font-weight:500;color:#5E5449;font-variant-numeric:tabular-nums}
+  @media (max-width:720px){
+    .top-left{left:18px;top:18px}
+    h1{font-size:18px}
+    .sub{font-size:10.5px;max-width:180px}
+    .top-right{right:16px;top:16px;gap:10px}
+    .sw{width:17px;height:17px}
+    .bottom{flex-direction:column;gap:7px;bottom:16px}
+    .meter{border-left:0;padding-left:0}
+    .hint{font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="grain"></div>
+
+<div class="hud top-left">
+  <h1>捏捏研究所</h1>
+  <p class="sub">一只住在纸上的软体生物。<br>它没有骨头，但有点脾气。</p>
+</div>
+
+<div class="hud top-right">
+  <div class="swatches" id="swatches"></div>
+  <button class="pill" id="soundBtn" aria-pressed="true">♪ 声音</button>
+</div>
+
+<div class="hud bottom">
+  <span class="hint"><b>戳</b> 它会弹 · <b>拖</b> 起来丢出去 · <b>双击</b> 撒星星</span>
+  <span class="meter">被捏 <b id="pokeCount">0</b> 次 · 弹起 <b id="bounceCount">0</b> 次</span>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('stage');
+  const ctx = cvs.getContext('2d');
+  const N = 64;
+
+  let W = 0, H = 0, DPR = 1, t = 0;
+
+  const palettes = [
+    { name:'陶土', light:'#EDBB9C', body:'#D5814F', deep:'#AC5C38', eye:'#3A2418', spark:'#D98F5C', note:196 },
+    { name:'雾青', light:'#C6D9D3', body:'#7FA9A1', deep:'#5A8B84', eye:'#1D2E2B', spark:'#8FBDB4', note:220 },
+    { name:'燕麦', light:'#F8E8C6', body:'#E8C687', deep:'#CFA55F', eye:'#4A3A22', spark:'#E5BB74', note:262 },
+    { name:'靛蓝', light:'#AFBBD2', body:'#71829F', deep:'#4E5D7B', eye:'#1A2130', spark:'#8090B0', note:174 },
+    { name:'苔绿', light:'#CBD0A9', body:'#96A06C', deep:'#717B4C', eye:'#2A2E1B', spark:'#A6AF77', note:233 }
+  ];
+  let palIndex = 0;
+
+  const blob = {
+    cx: 0, cy: 0, vx: 0, vy: 0, R: 120,
+    pts: [],
+    mood: 1,
+    squash: 0,
+    blinkT: 0,
+    nextBlink: 0,
+    dragging: false,
+    dragStart: 0,
+    dragDist: 0
+  };
+
+  const pointer = { x: -999, y: -999, px: 0, py: 0, vx: 0, vy: 0, inside: false, moved: false };
+  const particles = [];
+  let pokeCount = 0, bounceCount = 0, lastInteract = 0;
+
+  const pokeEl = document.getElementById('pokeCount');
+  const bounceEl = document.getElementById('bounceCount');
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // 地面高度：留出底部提示的空间
+  const floorAt = () => H - (W < 720 ? 86 : 104);
+
+  /* ---------------- 布局 ---------------- */
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    cvs.width = Math.round(W * DPR);
+    cvs.height = Math.round(H * DPR);
+    cvs.style.width = W + 'px';
+    cvs.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const target = Math.max(58, Math.min(W, H) * 0.19);
+    if (blob.pts.length) {
+      const k = target / blob.R;
+      for (const p of blob.pts) {
+        p.x = blob.cx + (p.x - blob.cx) * k;
+        p.y = blob.cy + (p.y - blob.cy) * k;
+      }
+      blob.R = target;
+    } else {
+      blob.R = target;
+      blob.cx = W / 2;
+      blob.cy = H * 0.32;
+      for (let i = 0; i < N; i++) {
+        const a = i / N * Math.PI * 2;
+        blob.pts.push({
+          ox: Math.cos(a), oy: Math.sin(a),
+          x: blob.cx + Math.cos(a) * blob.R,
+          y: blob.cy + Math.sin(a) * blob.R,
+          vx: 0, vy: 0
+        });
+      }
+    }
+    blob.cx = clamp(blob.cx, blob.R + 8, W - blob.R - 8);
+    blob.cy = clamp(blob.cy, blob.R + 8, H - blob.R - 8);
+  }
+
+  /* ---------------- 声音 ---------------- */
+  let actx = null, muted = false, noiseBuf = null;
+
+  function ensureAudio() {
+    if (!actx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      actx = new AC();
+    }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+
+  function noise() {
+    if (noiseBuf) return noiseBuf;
+    const len = Math.floor(actx.sampleRate * 0.3);
+    noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+
+  function squishSound(strength = 1) {
+    if (muted) return;
+    const a = ensureAudio(); if (!a) return;
+    const now = a.currentTime;
+    const base = palettes[palIndex].note;
+
+    const osc = a.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(base * 1.9, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.62, now + 0.18);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.10 * strength + 0.015, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.connect(g).connect(a.destination);
+    osc.start(now); osc.stop(now + 0.26);
+
+    const src = a.createBufferSource();
+    src.buffer = noise();
+    const bp = a.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 780 + Math.random() * 380;
+    bp.Q.value = 1.1;
+    const ng = a.createGain();
+    ng.gain.setValueAtTime(0.10 * strength, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    src.connect(bp).connect(ng).connect(a.destination);
+    src.start(now); src.stop(now + 0.15);
+  }
+
+  function thudSound(strength = 1) {
+    if (muted) return;
+    const a = ensureAudio(); if (!a) return;
+    const now = a.currentTime;
+    const osc = a.createOscillator();
+    osc.type = 'sine';
+    const base = palettes[palIndex].note * 0.5;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.55, now + 0.16);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.09 * strength, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    osc.connect(g).connect(a.destination);
+    osc.start(now); osc.stop(now + 0.24);
+  }
+
+  function sparkleSound() {
+    if (muted) return;
+    const a = ensureAudio(); if (!a) return;
+    const now = a.currentTime;
+    const base = palettes[palIndex].note * 2;
+    [1, 1.5, 2, 2.5].forEach((m, i) => {
+      const osc = a.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = base * m;
+      const g = a.createGain();
+      const s = now + i * 0.055;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(0.035, s + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.3);
+      osc.connect(g).connect(a.destination);
+      osc.start(s); osc.stop(s + 0.32);
+    });
+  }
+
+  /* ---------------- 粒子 ---------------- */
+  function burst(x, y, n, power, color) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, Math.PI * 2);
+      const sp = rand(0.6, 1) * power;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - rand(0.5, 2),
+        r: rand(1.2, 3.4),
+        life: rand(0.5, 1.1),
+        max: 1.1,
+        color,
+        star: Math.random() < 0.35
+      });
+    }
+  }
+
+  /* ---------------- 交互 ---------------- */
+  function localPos(e) {
+    const r = cvs.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function poke(x, y) {
+    lastInteract = t;
+    const R = blob.R;
+    const radius = R * 0.95;
+    for (const p of blob.pts) {
+      const dx = p.x - x, dy = p.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d < radius && d > 0.0001) {
+        const f = (1 - d / radius) * 30;
+        p.vx += dx / d * f + rand(-1.4, 1.4);
+        p.vy += dy / d * f + rand(-1.4, 1.4);
+      }
+    }
+    blob.vx += (blob.cx - x) * 0.004;
+    blob.vy += (blob.cy - y) * 0.006 - 1.2;
+    blob.mood = Math.max(0, blob.mood - 0.42);
+    pokeCount++;
+    pokeEl.textContent = pokeCount;
+    burst(x, y, 14, 3.4, palettes[palIndex].spark);
+    squishSound(1);
+  }
+
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* 某些环境不支持，忽略 */ }
+    lastInteract = t;
+    const p = localPos(e);
+    pointer.x = p.x; pointer.y = p.y;
+    pointer.px = p.x; pointer.py = p.y;
+    pointer.vx = 0; pointer.vy = 0;
+    const d = Math.hypot(p.x - blob.cx, p.y - blob.cy);
+    if (d < blob.R * 1.06) {
+      blob.dragging = true;
+      blob.dragStart = performance.now();
+      blob.dragDist = 0;
+      cvs.classList.add('grabbing');
+      ensureAudio();
+    }
+  });
+
+  cvs.addEventListener('pointermove', (e) => {
+    const p = localPos(e);
+    pointer.vx = pointer.vx * 0.6 + (p.x - pointer.x) * 0.4;
+    pointer.vy = pointer.vy * 0.6 + (p.y - pointer.y) * 0.4;
+    if (blob.dragging) {
+      blob.dragDist += Math.hypot(p.x - pointer.x, p.y - pointer.y);
+    }
+    pointer.x = p.x; pointer.y = p.y;
+    pointer.inside = Math.hypot(p.x - blob.cx, p.y - blob.cy) < blob.R * 1.15;
+  });
+
+  function endDrag() {
+    if (!blob.dragging) return;
+    blob.dragging = false;
+    cvs.classList.remove('grabbing');
+    const quick = performance.now() - blob.dragStart < 320;
+
+    if (quick && blob.dragDist < 10) {
+      poke(pointer.x, pointer.y);
+    } else {
+      blob.vx = clamp(pointer.vx, -42, 42);
+      blob.vy = clamp(pointer.vy, -42, 42);
+      squishSound(0.7);
+      blob.mood = Math.max(0, blob.mood - 0.15);
+    }
+  }
+  cvs.addEventListener('pointerup', endDrag);
+  cvs.addEventListener('pointercancel', endDrag);
+  cvs.addEventListener('pointerleave', () => { pointer.inside = false; });
+
+  cvs.addEventListener('dblclick', (e) => {
+    const p = localPos(e);
+    burst(p.x, p.y, 26, 5, palettes[palIndex].spark);
+    burst(p.x, p.y, 10, 3, '#FFFFFF');
+    sparkleSound();
+    blob.vy -= 2;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      const a = rand(0, Math.PI * 2);
+      poke(blob.cx + Math.cos(a) * blob.R * 0.55, blob.cy + Math.sin(a) * blob.R * 0.55);
+    }
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= 5) setPalette(n - 1);
+  });
+
+  /* ---------------- HUD ---------------- */
+  const swWrap = document.getElementById('swatches');
+  palettes.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.className = 'sw';
+    b.type = 'button';
+    b.title = p.name;
+    b.style.background = `linear-gradient(155deg, ${p.light}, ${p.body} 55%, ${p.deep})`;
+    b.setAttribute('aria-pressed', i === palIndex ? 'true' : 'false');
+    b.addEventListener('click', () => setPalette(i));
+    swWrap.appendChild(b);
+  });
+
+  function setPalette(i) {
+    if (i === palIndex) return;
+    palIndex = i;
+    [...swWrap.children].forEach((el, k) => el.setAttribute('aria-pressed', k === i ? 'true' : 'false'));
+    // 换色时轻轻抖一下
+    for (const p of blob.pts) {
+      p.vx += rand(-1.6, 1.6);
+      p.vy += rand(-1.6, 1.6);
+    }
+    squishSound(0.5);
+  }
+
+  const soundBtn = document.getElementById('soundBtn');
+  soundBtn.addEventListener('click', () => {
+    muted = !muted;
+    soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    soundBtn.textContent = muted ? '♪ 静音' : '♪ 声音';
+    if (!muted) squishSound(0.6);
+  });
+
+  /* ---------------- 物理 ---------------- */
+  const K = 0.17;      // 回到静息位置的弹簧
+  const DAMP = 0.90;
+  const SMOOTH = 0.11; // 邻居平滑，保持表面圆润
+  const GRAV = 0.34;
+
+  function step() {
+    t += 1 / 60;
+
+    // 呼吸 + 情绪恢复
+    blob.mood = Math.min(1, blob.mood + 0.0035);
+    const breath = Math.sin(t * 1.5) * 2.2;
+    const R = blob.R + breath;
+
+    // 落地挤压量
+    const onFloor = clamp(1 - ((floorAt() - (blob.cy + R)) / (blob.R * 0.5)), 0, 1);
+    blob.squash += (onFloor - blob.squash) * 0.12;
+    const Rx = R * (1 + 0.055 * blob.squash);
+    const Ry = R * (1 - 0.085 * blob.squash);
+
+    // 质心
+    if (blob.dragging) {
+      blob.vx += (pointer.x - blob.cx) * 0.085;
+      blob.vy += (pointer.y - blob.cy) * 0.085;
+      blob.vx *= 0.74;
+      blob.vy *= 0.74;
+    } else {
+      blob.vy += GRAV;
+    }
+    blob.cx += blob.vx;
+    blob.cy += blob.vy;
+    blob.vx *= 0.993;
+    blob.vy *= 0.993;
+
+    // 边界
+    const floorY = floorAt();
+    if (blob.cy + Ry > floorY) {
+      blob.cy = floorY - Ry;
+      if (blob.vy > 2.4) {
+        bounceCount++;
+        bounceEl.textContent = bounceCount;
+        thudSound(clamp(blob.vy / 18, 0.25, 1));
+        if (blob.vy > 9) {
+          burst(blob.cx, floorY - 4, 8, 2.2, palettes[palIndex].spark);
+        }
+      }
+      blob.vy *= -0.5;
+      blob.vx *= 0.93;
+      if (Math.abs(blob.vy) < 0.9) blob.vy = 0;
+    }
+    if (blob.cx - Rx < 6) { blob.cx = 6 + Rx; blob.vx = Math.abs(blob.vx) * 0.45; }
+    if (blob.cx + Rx > W - 6) { blob.cx = W - 6 - Rx; blob.vx = -Math.abs(blob.vx) * 0.45; }
+    if (blob.cy - Ry < 6) { blob.cy = 6 + Ry; blob.vy = Math.abs(blob.vy) * 0.4; }
+
+    // 每个质点
+    for (const p of blob.pts) {
+      const tx = blob.cx + p.ox * Rx;
+      const ty = blob.cy + p.oy * Ry;
+      p.vx += (tx - p.x) * K;
+      p.vy += (ty - p.y) * K;
+      p.vx *= DAMP;
+      p.vy *= DAMP;
+      p.x += p.vx;
+      p.y += p.vy;
+    }
+
+    // 邻居平滑（保形）
+    const bx = new Array(N), by = new Array(N);
+    for (let i = 0; i < N; i++) { bx[i] = blob.pts[i].x; by[i] = blob.pts[i].y; }
+    for (let i = 0; i < N; i++) {
+      const a = (i + N - 1) % N, b = (i + 1) % N;
+      const mx = (bx[a] + bx[b]) * 0.5, my = (by[a] + by[b]) * 0.5;
+      blob.pts[i].x += (mx - bx[i]) * SMOOTH;
+      blob.pts[i].y += (my - by[i]) * SMOOTH;
+    }
+
+    // 质点碰地 / 碰墙
+    for (const p of blob.pts) {
+      if (p.y > floorY) { p.y = floorY; p.vy *= -0.3; p.vx *= 0.9; }
+      if (p.y < 2) { p.y = 2; p.vy = Math.abs(p.vy) * 0.3; }
+      if (p.x < 2) { p.x = 2; p.vx = Math.abs(p.vx) * 0.3; }
+      if (p.x > W - 2) { p.x = W - 2; p.vx = -Math.abs(p.vx) * 0.3; }
+    }
+
+    // 眨眼
+    if (t > blob.nextBlink) {
+      blob.blinkT = 0.16;
+      blob.nextBlink = t + rand(2.2, 6.5);
+      if (Math.random() < 0.25) blob.nextBlink = t + rand(0.35, 0.6);
+    }
+    if (blob.blinkT > 0) blob.blinkT -= 1 / 60;
+    else blob.nextBlink = Math.max(blob.nextBlink, t);
+
+    // 粒子
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const q = particles[i];
+      q.vy += 0.14;
+      q.vx *= 0.99;
+      q.vy *= 0.99;
+      q.x += q.vx;
+      q.y += q.vy;
+      q.life -= 1 / 60;
+      if (q.life <= 0 || q.y > H + 40) particles.splice(i, 1);
+    }
+  }
+
+  /* ---------------- 绘制 ---------------- */
+  function blobPath() {
+    const pts = blob.pts;
+    const m0x = (pts[0].x + pts[N - 1].x) / 2;
+    const m0y = (pts[0].y + pts[N - 1].y) / 2;
+    ctx.beginPath();
+    ctx.moveTo(m0x, m0y);
+    for (let i = 0; i < N; i++) {
+      const c = pts[i], n = pts[(i + 1) % N];
+      ctx.quadraticCurveTo(c.x, c.y, (c.x + n.x) / 2, (c.y + n.y) / 2);
+    }
+    ctx.closePath();
+  }
+
+  function drawParticles() {
+    for (const q of particles) {
+      const a = clamp(q.life / q.max, 0, 1);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = q.color;
+      if (q.star) {
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(q.life * 3);
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.moveTo(0, 0);
+          ctx.lineTo(q.r * 0.5, q.r * 1.8);
+        }
+        ctx.strokeStyle = q.color;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, q.r * a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    const c = palettes[palIndex];
+    const R = blob.R;
+
+    // 地面阴影
+    const floorY = floorAt();
+
+    // 一条很轻的地平线
+    ctx.save();
+    ctx.strokeStyle = 'rgba(58,51,43,.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, floorY + 0.5);
+    ctx.lineTo(W, floorY + 0.5);
+    ctx.stroke();
+    ctx.restore();
+
+    const gap = clamp((floorY - (blob.cy + R)) / (H * 0.55), 0, 1);
+    const sw = R * (1.02 - gap * 0.3);
+    const shh = R * (0.20 - gap * 0.06);
+    const alpha = (1 - gap * 0.75);
+    ctx.save();
+    ctx.translate(blob.cx, floorY - 1);
+    ctx.scale(1, shh / sw);
+    const sg = ctx.createRadialGradient(0, 0, sw * 0.05, 0, 0, sw);
+    sg.addColorStop(0, `rgba(96,74,50,${0.26 * alpha})`);
+    sg.addColorStop(0.55, `rgba(96,74,50,${0.13 * alpha})`);
+    sg.addColorStop(1, 'rgba(96,74,50,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(0, 0, sw, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    drawParticles();
+
+    // 果冻主体
+    ctx.save();
+    ctx.shadowColor = 'rgba(96,72,48,.22)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+
+    const g = ctx.createLinearGradient(blob.cx - R * 0.9, blob.cy - R * 1.15, blob.cx + R * 0.7, blob.cy + R * 1.2);
+    g.addColorStop(0, c.light);
+    g.addColorStop(0.42, c.body);
+    g.addColorStop(1, c.deep);
+
+    blobPath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+
+    // 高光（裁在体内）
+    ctx.save();
+    blobPath();
+    ctx.clip();
+    const hg = ctx.createRadialGradient(
+      blob.cx - R * 0.38, blob.cy - R * 0.52, R * 0.02,
+      blob.cx - R * 0.38, blob.cy - R * 0.52, R * 0.95
+    );
+    hg.addColorStop(0, 'rgba(255,255,255,.52)');
+    hg.addColorStop(0.5, 'rgba(255,255,255,.12)');
+    hg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hg;
+    ctx.fillRect(blob.cx - R * 1.6, blob.cy - R * 1.6, R * 3.2, R * 3.2);
+
+    // 底部反光，让它看起来像软胶
+    const rg = ctx.createRadialGradient(blob.cx, blob.cy + R * 0.95, R * 0.05, blob.cx, blob.cy + R * 0.6, R * 0.8);
+    rg.addColorStop(0, 'rgba(255,255,255,.28)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(blob.cx - R * 1.6, blob.cy - R * 1.6, R * 3.2, R * 3.2);
+    ctx.restore();
+
+    // 边缘描线
+    ctx.save();
+    blobPath();
+    ctx.strokeStyle = 'rgba(58,51,43,.12)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+
+    // 表情
+    const eyeY = blob.cy - R * 0.10;
+    const eyeX = R * 0.30;
+    const eyeR = R * 0.135;
+    const blink = blob.blinkT > 0 ? 0.12 : 1;
+    const sleepy = (t - lastInteract) > 14;
+
+    let lookX = 0, lookY = 0;
+    if (pointer.inside || blob.dragging) {
+      const dx = pointer.x - blob.cx, dy = pointer.y - blob.cy;
+      const d = Math.hypot(dx, dy) || 1;
+      lookX = dx / d; lookY = dy / d;
+    } else {
+      lookX = Math.sin(t * 0.7) * 0.5;
+      lookY = Math.sin(t * 0.5) * 0.25;
+    }
+
+    for (const s of [-1, 1]) {
+      const ex = blob.cx + eyeX * s;
+
+      if (sleepy) {
+        ctx.save();
+        ctx.strokeStyle = c.eye;
+        ctx.lineWidth = Math.max(1.6, R * 0.022);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(ex, eyeY - eyeR * 0.45, eyeR * 0.92, Math.PI * 0.2, Math.PI * 0.8);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      ctx.fillStyle = 'rgba(255,253,247,.94)';
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, eyeR, eyeR * blink, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (blink > 0.5) {
+        const pr = eyeR * 0.52;
+        const px = ex + lookX * eyeR * 0.36;
+        const py = eyeY + lookY * eyeR * 0.32;
+        ctx.fillStyle = c.eye;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.9)';
+        ctx.beginPath();
+        ctx.arc(px - pr * 0.34, py - pr * 0.38, pr * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 睡着时冒出的 z
+    if (sleepy) {
+      ctx.save();
+      ctx.fillStyle = c.eye;
+      ctx.font = `600 ${Math.round(R * 0.19)}px "Noto Serif SC", Georgia, serif`;
+      ctx.textAlign = 'center';
+      for (let k = 0; k < 3; k++) {
+        const ph = ((t * 0.4 + k * 0.34) % 1);
+        ctx.globalAlpha = 0.5 * (1 - ph);
+        ctx.fillText('z', blob.cx + R * (0.55 + ph * 0.55), blob.cy - R * (0.5 + ph * 0.8));
+      }
+      ctx.restore();
+    }
+
+    // 嘴
+    ctx.save();
+    ctx.strokeStyle = c.eye;
+    ctx.lineWidth = Math.max(1.6, R * 0.022);
+    ctx.lineCap = 'round';
+    const my = blob.cy + R * 0.30;
+    if (sleepy) {
+      ctx.beginPath();
+      ctx.moveTo(blob.cx - R * 0.055, my);
+      ctx.lineTo(blob.cx + R * 0.055, my);
+      ctx.stroke();
+    } else if (blob.mood > 0.55) {
+      const w = R * 0.13;
+      ctx.beginPath();
+      ctx.moveTo(blob.cx - w, my);
+      ctx.quadraticCurveTo(blob.cx, my + R * 0.12, blob.cx + w, my);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(blob.cx, my + R * 0.02, R * 0.07, R * 0.085, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(58,51,43,.35)';
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* ---------------- 主循环 ---------------- */
+  function loop() {
+    step();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  // 入场：从上方落下
+  blob.cy = Math.max(blob.R + 20, H * 0.18);
+  for (const p of blob.pts) {
+    p.y = blob.cy + p.oy * blob.R;
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

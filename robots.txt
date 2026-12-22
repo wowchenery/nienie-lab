@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# 换成你自己的域名（或 https://用户名.github.io/仓库名/sitemap.xml）
+Sitemap: https://example.com/sitemap.xml
